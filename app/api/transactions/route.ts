@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import ExcelJS from "exceljs"
 import path from "path"
 import fs from "fs"
+import { getStorage } from "@/lib/storage"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -20,18 +21,15 @@ function resolveFilePath(searchParams: URLSearchParams): string {
   return path.join(DATA_DIR, safe!)
 }
 
-async function ensureWorkbook(filePath: string): Promise<ExcelJS.Workbook> {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true })
-  }
-
+async function ensureWorkbookBlobAware(fileName: string): Promise<{ workbook: ExcelJS.Workbook; name: string }> {
+  const storage = getStorage()
+  const safeName = path.basename(fileName)
   const workbook = new ExcelJS.Workbook()
-  if (fs.existsSync(filePath)) {
-    await workbook.xlsx.readFile(filePath)
+  const existing = await storage.getFileBuffer(safeName)
+  if (existing) {
+    await workbook.xlsx.load(existing)
   } else {
     const sheet = workbook.addWorksheet("Transactions")
-
-    // Header row
     sheet.getRow(1).values = [
       "Date",
       "Product",
@@ -48,17 +46,14 @@ async function ensureWorkbook(filePath: string): Promise<ExcelJS.Workbook> {
       "",
       "Rate",
     ]
-    // Default rate in N2
     sheet.getCell("N2").value = 7000
-
-    // Set some column widths for readability
     const widths = [12, 18, 12, 10, 10, 12, 10, 14, 14, 14, 18, 16, 4, 8]
     widths.forEach((w, idx) => {
       const col = sheet.getColumn(idx + 1)
       col.width = w
     })
   }
-  return workbook
+  return { workbook, name: safeName }
 }
 
 export async function POST(req: Request) {
@@ -66,8 +61,10 @@ export async function POST(req: Request) {
     const body = (await req.json()) as TransactionInput
 
     const url = new URL(req.url)
-    const FILE_PATH = resolveFilePath(url.searchParams)
-    const workbook = await ensureWorkbook(FILE_PATH)
+    const storage = getStorage()
+    const fileParam = url.searchParams.get("file")
+    const fileName = fileParam && !fileParam.includes("..") ? fileParam : "transactions.xlsx"
+    const { workbook, name } = await ensureWorkbookBlobAware(fileName)
     const sheet = workbook.worksheets[0]
 
     // Try to detect header row and column indices by labels
@@ -152,7 +149,9 @@ export async function POST(req: Request) {
     newRow.commit()
 
     try {
-      await workbook.xlsx.writeFile(FILE_PATH)
+      // Write using storage abstraction (works locally and on Vercel Blob)
+      const buffer = await workbook.xlsx.writeBuffer()
+      await storage.putFileBuffer(name, Buffer.from(buffer))
     } catch (e) {
       const err = e as NodeJS.ErrnoException
       const code = err.code || "UNKNOWN"
@@ -162,7 +161,7 @@ export async function POST(req: Request) {
         return NextResponse.json(
           {
             ok: false,
-            error: `Cannot write to Excel file. Please close ${FILE_PATH} if it is open and try again.`,
+            error: `Cannot write to Excel file. If using local file, please close it and try again.`,
             code,
           },
           { status: 423 },
@@ -171,7 +170,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: msg, code }, { status: 500 })
     }
 
-    return NextResponse.json({ ok: true, row: rowIndex, file: "data/transactions.xlsx" })
+    return NextResponse.json({ ok: true, row: rowIndex, file: name })
   } catch (err) {
     return NextResponse.json({ ok: false, error: (err as Error).message }, { status: 500 })
   }
@@ -179,10 +178,8 @@ export async function POST(req: Request) {
 
 export async function GET() {
   try {
-    const url = new URL("http://dummy")
-    // In Next GET without Request, we can't read URL; default file
-    const FILE_PATH = path.join(DATA_DIR, "transactions.xlsx")
-    const workbook = await ensureWorkbook(FILE_PATH)
+    // Default file name
+    const { workbook } = await ensureWorkbookBlobAware("transactions.xlsx")
     const sheet = workbook.getWorksheet("Transactions") || workbook.worksheets[0]
 
     // Extract rate from N2 if present

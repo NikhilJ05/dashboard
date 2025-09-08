@@ -2,10 +2,12 @@
 
 # dependencies
 /node_modules
+.pnpm-store/
 
 # next.js
 /.next/
 /out/
+.cache/
 
 # production
 /build
@@ -18,6 +20,8 @@ yarn-error.log*
 
 # env files
 .env*
+.env
+.env.local
 
 # vercel
 .vercel
@@ -25,3 +29,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# editors
+.vscode/
+.DS_Store
+
+# data temp files
+data/~$*.xlsx

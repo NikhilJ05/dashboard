@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -92,17 +92,24 @@ export function FinanceDashboard() {
     customerPhone: "",
   })
 
-  const totalBalance = transactions.reduce((sum, t) => sum + t.amount, 0)
-  const totalSales = transactions.filter((t) => t.type === "sale").reduce((sum, t) => sum + t.amount, 0)
-  const totalPurchases = Math.abs(
-    transactions.filter((t) => t.type === "purchase").reduce((sum, t) => sum + t.amount, 0),
+  const totalBalance = useMemo(() => transactions.reduce((sum, t) => sum + t.amount, 0), [transactions])
+  const totalSales = useMemo(
+    () => transactions.filter((t) => t.type === "sale").reduce((sum, t) => sum + t.amount, 0),
+    [transactions],
+  )
+  const totalPurchases = useMemo(
+    () => Math.abs(transactions.filter((t) => t.type === "purchase").reduce((sum, t) => sum + t.amount, 0)),
+    [transactions],
   )
 
-  const filteredTransactions = transactions.filter((transaction) => {
-    const matchesSearch = transaction.product.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesFilter = filterType === "all" || transaction.type === filterType
-    return matchesSearch && matchesFilter
-  })
+  const filteredTransactions = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim()
+    return transactions.filter((transaction) => {
+      const matchesSearch = !term || transaction.product.toLowerCase().includes(term)
+      const matchesFilter = filterType === "all" || transaction.type === filterType
+      return matchesSearch && matchesFilter
+    })
+  }, [transactions, searchTerm, filterType])
 
   const calculateFine = (weight: number, purity: number) => {
     return (weight * purity) / 100
@@ -704,8 +711,13 @@ Thank you for your business!
                   <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder="Search products..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    defaultValue={searchTerm}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      // Debounce to reduce re-renders while typing
+                      ;(window as any).__searchTimer && clearTimeout((window as any).__searchTimer)
+                      ;(window as any).__searchTimer = setTimeout(() => setSearchTerm(value), 150)
+                    }}
                     className="pl-8"
                   />
                 </div>
