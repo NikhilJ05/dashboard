@@ -25,6 +25,8 @@ async function getBlobClient() {
 }
 
 const DATA_DIR = path.join(process.cwd(), "data")
+const BLOB_TOKEN = process.env.BLOB_READ_WRITE_TOKEN
+const BLOB_URL = process.env.BLOB_READ_WRITE_URL
 
 export type StorageDriver = {
 	listFiles: () => Promise<string[]>
@@ -33,9 +35,7 @@ export type StorageDriver = {
 }
 
 function isBlobMode(): boolean {
-	const hasUrl = !!process.env.BLOB_READ_WRITE_URL
-	const hasToken = !!process.env.BLOB_READ_WRITE_TOKEN
-	return (hasUrl || hasToken) && blobAvailable
+	return !!(BLOB_TOKEN || BLOB_URL)
 }
 
 // Local filesystem implementation
@@ -64,7 +64,7 @@ const fsDriver: StorageDriver = {
 const blobDriver: StorageDriver = {
 	async listFiles() {
 		const { list } = await getBlobClient()
-		const { blobs } = await list({})
+		const { blobs } = await list({ token: BLOB_TOKEN })
 		return blobs
 			.filter((b) => b.pathname.toLowerCase().endsWith(".xlsx") && !path.basename(b.pathname).startsWith("~$"))
 			.map((b) => path.basename(b.pathname))
@@ -73,7 +73,7 @@ const blobDriver: StorageDriver = {
 	async getFileBuffer(name: string) {
 		const { get } = await getBlobClient()
 		try {
-			const res = await get(name)
+			const res = await get(name, { token: BLOB_TOKEN })
 			const arrayBuffer = await res.arrayBuffer()
 			return Buffer.from(arrayBuffer)
 		} catch {
@@ -82,7 +82,7 @@ const blobDriver: StorageDriver = {
 	},
 	async putFileBuffer(name: string, buffer: Buffer) {
 		const { put } = await getBlobClient()
-		await put(name, buffer, { access: "public" })
+		await put(name, buffer, { access: "public", token: BLOB_TOKEN })
 	},
 }
 
