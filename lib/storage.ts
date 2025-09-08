@@ -33,7 +33,9 @@ export type StorageDriver = {
 }
 
 function isBlobMode(): boolean {
-	return !!process.env.BLOB_READ_WRITE_URL && blobAvailable
+	const hasUrl = !!process.env.BLOB_READ_WRITE_URL
+	const hasToken = !!process.env.BLOB_READ_WRITE_TOKEN
+	return (hasUrl || hasToken) && blobAvailable
 }
 
 // Local filesystem implementation
