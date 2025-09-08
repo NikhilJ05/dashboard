@@ -167,6 +167,18 @@ export async function POST(req: Request) {
           { status: 423 },
         )
       }
+      // Read-only filesystem (e.g., Vercel) without Blob configured
+      if (code === "EROFS") {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "Read-only filesystem. Configure Vercel Blob: set BLOB_READ_WRITE_URL in Vercel environment variables and redeploy.",
+            code,
+          },
+          { status: 500 },
+        )
+      }
       return NextResponse.json({ ok: false, error: msg, code }, { status: 500 })
     }
 
@@ -176,10 +188,12 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    // Default file name
-    const { workbook } = await ensureWorkbookBlobAware("transactions.xlsx")
+    const url = new URL(req.url)
+    const fileParam = url.searchParams.get("file")
+    const fileName = fileParam && !fileParam.includes("..") ? fileParam : "transactions.xlsx"
+    const { workbook } = await ensureWorkbookBlobAware(fileName)
     const sheet = workbook.getWorksheet("Transactions") || workbook.worksheets[0]
 
     // Extract rate from N2 if present

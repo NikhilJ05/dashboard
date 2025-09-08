@@ -138,7 +138,10 @@ export function FinanceDashboard() {
         }),
       })
       const data = await resp.json()
-      if (!resp.ok || !data.ok) throw new Error(data.error || "Failed to save")
+      if (!resp.ok || !data.ok) {
+        alert(data.error || "Failed to save. If deployed, ensure BLOB_READ_WRITE_URL is set in Vercel.")
+        throw new Error(data.error || "Failed to save")
+      }
 
       // Reload from backend to reflect true Excel formulas and balance
       const listResp = await fetch(`/api/transactions?file=${encodeURIComponent(file)}`, { cache: "no-store" })
@@ -160,6 +163,8 @@ export function FinanceDashboard() {
           customerPhone: r.customerPhone,
         }))
         setTransactions(rows.sort((a, b) => (a.id < b.id ? 1 : -1)))
+      } else {
+        alert("Failed to reload transactions after save.")
       }
     } catch (e) {
       console.error(e)
